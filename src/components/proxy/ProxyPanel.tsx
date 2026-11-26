@@ -99,9 +99,8 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
   const [confirmarApagar, setConfirmarApagar] = useState<string | null>(null);
   const [apagando, setApagando] = useState<string | null>(null);
   const [agora, setAgora] = useState(0);
-  const [podeLote, setPodeLote] = useState(false);
   const [dias, setDias] = useState<number | null>(null);
-  const [qtd, setQtd] = useState(10);
+  const [qtd, setQtd] = useState(1);
   const [lote, setLote] = useState<Proxy[]>([]);
   const [progresso, setProgresso] = useState<{ feito: number; total: number } | null>(null);
   const pararRef = useRef(false);
@@ -130,7 +129,6 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
     if (ok) {
       setProxies(data.proxies || []);
       setEquipe(data.equipe || []);
-      setPodeLote(data.podeLote === true);
     }
     else setMsg({ type: "error", text: data.error || "Erro ao carregar o histórico." });
     setLoading(false);
@@ -140,24 +138,9 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
     load();
   }, [load]);
 
-  async function gerar() {
-    if (gerando) return;
-    setGerando(true);
-    setMsg(null);
-    const { ok, status: st, data } = await call({ action: "gerar", dias });
-    setGerando(false);
-    if (!ok) {
-      setMsg({ type: st === 503 ? "warn" : "error", text: data.error || "Erro ao gerar o proxy." });
-      return;
-    }
-    setAtual(data.proxy);
-    setMsg({ type: "success", text: "Proxy gerado. É só copiar." });
-    load();
-  }
-
   async function gerarLote() {
     if (gerando) return;
-    const total = Math.max(1, Math.min(MAX_LOTE, Math.floor(qtd) || 1));
+    const total = qtdOk;
     setGerando(true);
     setMsg(null);
     setAtual(null);
@@ -170,12 +153,12 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
       if (pararRef.current) break;
       setProgresso({ feito: i, total });
       // Falha temporária (limite, sem IP livre, rede): espera e tenta de novo antes de parar.
-      let r = await call({ action: "gerar", lote: true, dias });
+      let r = await call({ action: "gerar", dias });
       const esperas = [3000, 8000, 15000, 30000];
       for (let t = 0; !r.ok && (r.data?.retry || r.status === 0) && t < esperas.length && !pararRef.current; t++) {
         setMsg({ type: "warn", text: `${r.data?.error || "Falha temporária"} Tentando de novo em ${esperas[t] / 1000}s...` });
         await new Promise((res) => setTimeout(res, esperas[t]));
-        r = await call({ action: "gerar", lote: true, dias });
+        r = await call({ action: "gerar", dias });
       }
       if (r.ok) setMsg(null);
       const { ok, status: st, data } = r;
@@ -184,12 +167,16 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
         break;
       }
       feitos.push(data.proxy);
-      setLote([...feitos]);
+      if (total > 1) setLote([...feitos]);
     }
     setProgresso(null);
     setGerando(false);
     const resumo = `${feitos.length} de ${total} proxies gerados.`;
-    if (erro) setMsg({ type: erro.type, text: `${resumo} Parou: ${erro.text}` });
+    if (total === 1 && feitos.length === 1) {
+      setAtual(feitos[0]);
+      setMsg({ type: "success", text: "Proxy gerado. É só copiar." });
+    } else if (erro && total === 1) setMsg(erro);
+    else if (erro) setMsg({ type: erro.type, text: `${resumo} Parou: ${erro.text}` });
     else if (pararRef.current) setMsg({ type: "warn", text: `${resumo} Interrompido.` });
     else setMsg({ type: "success", text: `${resumo} Copie todos ou baixe o .txt.` });
     load();
@@ -267,7 +254,8 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
       (!q || [p.conexao, p.ip, p.viewer_name].some((v) => v?.toLowerCase().includes(q)))
   );
 
-  const ativosDaLista = lista.filter((p) => p.status === "ativo");
+  const qtdOk = Math.max(1, Math.min(MAX_LOTE, Math.floor(qtd) || 1));
+  const ativosDaLista =lista.filter((p) => p.status === "ativo");
 
   const totalAtivos = proxies.filter((p) => p.status === "ativo" && (quem === "todos" || p.viewer_id === quem)).length;
 
@@ -324,8 +312,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
           </p>
         </div>
 
-        {podeLote ? (
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <div className="flex items-center gap-2">
               <span className="text-[12px] text-text-tertiary">Quantidade</span>
               <input
@@ -346,7 +333,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
                 </>
               ) : (
                 <>
-                  <FiZap /> Gerar {Math.max(1, Math.min(MAX_LOTE, Math.floor(qtd) || 1))} proxies
+                  <FiZap /> {qtdOk === 1 ? "Gerar proxy" : `Gerar ${qtdOk} proxies`}
                 </>
               )}
             </button>
@@ -355,24 +342,8 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
                 Parar
               </button>
             )}
-            <span className="text-[11px] text-text-disabled sm:ml-auto">Máx. {MAX_LOTE} por lote</span>
-          </div>
-        ) : (
-          <div className="flex">
-            <button type="button" onClick={gerar} className="btn-primary w-full sm:w-auto" disabled={gerando}>
-              {gerando ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-on-primary/30 border-t-on-primary rounded-full animate-spin" />
-                  Gerando...
-                </>
-              ) : (
-                <>
-                  <FiZap /> Gerar proxy
-                </>
-              )}
-            </button>
-          </div>
-        )}
+            <span className="text-[11px] text-text-disabled sm:ml-auto">Máx. {MAX_LOTE} por vez</span>
+        </div>
 
         {progresso && (
           <div className="mt-3 h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">

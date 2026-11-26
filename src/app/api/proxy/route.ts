@@ -21,7 +21,6 @@ async function providerOf(supabase: ReturnType<typeof createServerClient>, viewe
   return {
     name: (v?.name as string) || "riko",
     provider: provider && KEY_ENV[provider] ? provider : "riko",
-    lote: v?.role === "moderador" && v?.proxy_lote === true,
   };
 }
 
@@ -50,7 +49,7 @@ export async function POST(request: Request) {
     if (bloqueio) return bloqueio;
     const role = await getViewerRole(supabase, viewerId);
     if (!role) return NextResponse.json({ error: "Sessão inválida. Entre de novo." }, { status: 403 });
-    const { name: quem, provider, lote: podeLote } = await providerOf(supabase, viewerId!);
+    const { name: quem, provider } = await providerOf(supabase, viewerId!);
 
     // Moderador enxerga ele + os operadores atrelados a ele; operador só ele mesmo.
     let equipe: { id: string; name: string }[] = [{ id: viewerId!, name: quem }];
@@ -68,24 +67,10 @@ export async function POST(request: Request) {
         .from("proxies").select("*").eq("provider", provider).in("viewer_id", idsEquipe)
         .order("created_at", { ascending: false }).limit(1000);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ proxies: data || [], equipe: role === "moderador" ? equipe : [], podeLote });
+      return NextResponse.json({ proxies: data || [], equipe: role === "moderador" ? equipe : [] });
     }
 
     if (action === "gerar") {
-      // Sem permissão de lote: um por vez, com intervalo mínimo entre pedidos.
-      if (body.lote && !podeLote) {
-        return NextResponse.json({ error: "Seu acesso não permite gerar em lote." }, { status: 403 });
-      }
-      if (!podeLote) {
-        const { data: ultimo } = await supabase
-          .from("proxies").select("created_at").eq("viewer_id", viewerId!)
-          .order("created_at", { ascending: false }).limit(1).maybeSingle();
-        const espera = ultimo ? 10000 - (Date.now() - new Date(ultimo.created_at).getTime()) : 0;
-        if (espera > 0) {
-          return NextResponse.json({ error: `Aguarde ${Math.ceil(espera / 1000)}s pra gerar outro.` }, { status: 429 });
-        }
-      }
-
       const dias = body.dias == null ? null : Number(body.dias);
       if (dias !== null && !PRAZOS_DIAS.includes(dias)) {
         return NextResponse.json({ error: "Prazo inválido." }, { status: 400 });

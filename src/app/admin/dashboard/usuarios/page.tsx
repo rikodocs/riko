@@ -33,7 +33,6 @@ interface ViewerUserRow {
   acesso_ferramentas: boolean;
   acesso_equipe: boolean;
   acesso_proxies: boolean;
-  proxy_lote: boolean;
   in_hands: number;
   downloaded: number;
 }
@@ -44,7 +43,6 @@ const PERMS = [
   ["acesso_ferramentas", "Ferramentas"],
   ["acesso_equipe", "Equipe"],
   ["acesso_proxies", "Proxies"],
-  ["proxy_lote", "Proxy em lote"],
 ] as const;
 type CampoPerm = (typeof PERMS)[number][0];
 
@@ -100,7 +98,7 @@ export default function UsuariosPage() {
     const rows: ViewerUserRow[] = (viewerUsers || []).map((u) => {
       const role: Role = u.role === "moderador" ? "moderador" : "operador";
       const c = role === "operador" ? contagem.get(u.id) : undefined;
-      return { ...u, role, moderador_id: u.moderador_id ?? null, acesso_docs: u.acesso_docs !== false, acesso_sites: u.acesso_sites !== false, acesso_ferramentas: u.acesso_ferramentas !== false, acesso_equipe: u.acesso_equipe !== false, acesso_proxies: u.acesso_proxies !== false, proxy_lote: u.proxy_lote === true, in_hands: c?.in_hands ?? 0, downloaded: c?.downloaded ?? 0 };
+      return { ...u, role, moderador_id: u.moderador_id ?? null, acesso_docs: u.acesso_docs !== false, acesso_sites: u.acesso_sites !== false, acesso_ferramentas: u.acesso_ferramentas !== false, acesso_equipe: u.acesso_equipe !== false, acesso_proxies: u.acesso_proxies !== false,in_hands: c?.in_hands ?? 0, downloaded: c?.downloaded ?? 0 };
     });
     setUsers(rows);
     setLoading(false);
