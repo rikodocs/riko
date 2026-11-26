@@ -66,7 +66,7 @@ export async function POST(request: Request) {
       await expirarVencidos(supabase);
       const { data, error } = await supabase
         .from("proxies").select("*").eq("provider", provider).in("viewer_id", idsEquipe)
-        .order("created_at", { ascending: false }).limit(500);
+        .order("created_at", { ascending: false }).limit(1000);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ proxies: data || [], equipe: role === "moderador" ? equipe : [], podeLote });
     }

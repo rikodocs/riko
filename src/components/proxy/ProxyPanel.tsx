@@ -42,6 +42,8 @@ function venceTexto(iso: string, agoraMs: number) {
 }
 type Periodo = "hoje" | "7d" | "30d" | "tudo" | "custom";
 
+const MAX_LOTE = 500;
+
 const PERIODOS: [Periodo, string][] = [
   ["hoje", "Hoje"],
   ["7d", "7 dias"],
@@ -155,7 +157,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
 
   async function gerarLote() {
     if (gerando) return;
-    const total = Math.max(1, Math.min(100, Math.floor(qtd) || 1));
+    const total = Math.max(1, Math.min(MAX_LOTE, Math.floor(qtd) || 1));
     setGerando(true);
     setMsg(null);
     setAtual(null);
@@ -265,6 +267,8 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
       (!q || [p.conexao, p.ip, p.viewer_name].some((v) => v?.toLowerCase().includes(q)))
   );
 
+  const ativosDaLista = lista.filter((p) => p.status === "ativo");
+
   const totalAtivos = proxies.filter((p) => p.status === "ativo" && (quem === "todos" || p.viewer_id === quem)).length;
 
   return (
@@ -327,7 +331,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
               <input
                 type="number"
                 min={1}
-                max={100}
+                max={MAX_LOTE}
                 value={qtd}
                 onChange={(e) => setQtd(Number(e.target.value))}
                 disabled={gerando}
@@ -342,7 +346,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
                 </>
               ) : (
                 <>
-                  <FiZap /> Gerar {Math.max(1, Math.min(100, Math.floor(qtd) || 1))} proxies
+                  <FiZap /> Gerar {Math.max(1, Math.min(MAX_LOTE, Math.floor(qtd) || 1))} proxies
                 </>
               )}
             </button>
@@ -351,7 +355,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
                 Parar
               </button>
             )}
-            <span className="text-[11px] text-text-disabled sm:ml-auto">Máx. 100 por lote</span>
+            <span className="text-[11px] text-text-disabled sm:ml-auto">Máx. {MAX_LOTE} por lote</span>
           </div>
         ) : (
           <div className="flex">
@@ -515,6 +519,18 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
               </button>
             ))}
           </div>
+
+          {ativosDaLista.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 animate-fade-in">
+              <span className="text-[12px] text-text-tertiary">
+                {ativosDaLista.length} ativos nesse filtro, um por linha:
+              </span>
+              <CopyBtn value={ativosDaLista.map((p) => p.conexao).join("\n")} label="Copiar todos" />
+              <button type="button" onClick={() => baixarTxt(ativosDaLista)} className="btn-ghost !px-2.5 !py-1.5 !text-[11px]">
+                <FiDownload /> Baixar .txt
+              </button>
+            </div>
+          )}
         </div>
 
         {loading && proxies.length === 0 ? (
