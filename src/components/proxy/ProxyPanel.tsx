@@ -154,7 +154,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
       setProgresso({ feito: i, total });
       // Falha temporária (limite, sem IP livre, rede): espera e tenta de novo antes de parar.
       let r = await call({ action: "gerar", dias });
-      const esperas = [3000, 8000, 15000, 30000];
+      const esperas = [5000, 15000, 30000, 60000, 60000];
       for (let t = 0; !r.ok && (r.data?.retry || r.status === 0) && t < esperas.length && !pararRef.current; t++) {
         setMsg({ type: "warn", text: `${r.data?.error || "Falha temporária"} Tentando de novo em ${esperas[t] / 1000}s...` });
         await new Promise((res) => setTimeout(res, esperas[t]));

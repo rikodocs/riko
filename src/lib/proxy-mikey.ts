@@ -17,7 +17,7 @@ export async function mikey(provider: string, method: "POST" | "DELETE", query =
       method,
       headers: { "x-api-key": key, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(50000),
       cache: "no-store",
     });
     const data = await r.json().catch(() => ({ ok: false }));

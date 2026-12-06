@@ -5,6 +5,9 @@ import { getViewerRole } from "@/lib/viewer-role";
 import { KEY_ENV, mikey, expirarVencidos, PRAZOS_DIAS } from "@/lib/proxy-mikey";
 
 
+// Sem IP livre, a Mikey Ads leva ~40s pra responder.
+export const maxDuration = 60;
+
 type MikeyProxy = {
   id: string; host: string; porta: number; login: string; senha: string; ip: string;
   protocolo: string; conexao: string; url: string; ref?: string; quem?: string;
@@ -26,9 +29,9 @@ async function providerOf(supabase: ReturnType<typeof createServerClient>, viewe
 
 
 function mikeyError(status: number, fallback: string) {
-  if (status === 0) return "Sem conexão com a Mikey Ads. Verifique a internet e tente de novo.";
+  if (status === 0) return "A Mikey Ads não respondeu a tempo. O problema é do lado deles, não da sua internet.";
   if (status === 401) return "Chave da Mikey Ads inválida (401). Avise o administrador.";
-  if (status === 503) return "Nenhum IP livre no momento. Tente de novo em 1 minuto.";
+  if (status === 503) return "A Mikey Ads está sem IPs livres agora. Ela cria mais em até 5 minutos.";
   if (status === 429) return "A Mikey Ads pediu pra ir mais devagar (429). Aguarde alguns segundos.";
   return status ? `${fallback} (Mikey Ads respondeu ${status})` : fallback;
 }
