@@ -82,7 +82,7 @@ export default function ImportsPage() {
         || "doc";
       const fileName = `${Date.now()}_${index}_${baseName}.${ext}`;
 
-      // CNH/RG digital é reconhecido pelo texto do PDF; vai pra fila do moderador conferir o CPF.
+      // CNH/RG digital é reconhecido pelo texto do PDF e já entra aprovado no estoque.
       let category: string | null = null;
       if (file.type === "application/pdf") {
         try {
@@ -114,7 +114,7 @@ export default function ImportsPage() {
             file_path: fileName,
             file_url: urlData.publicUrl,
             file_type: file.type,
-            status: "pending_review",
+            status: category ? "available" : "pending_review",
             doc_category: category,
           });
           if (!insertError && category) digitalCount++;
@@ -173,7 +173,7 @@ export default function ImportsPage() {
 
     const parts: string[] = [];
     if (successCount > 0) parts.push(`${successCount} importado(s)`);
-    if (digitalCount > 0) parts.push(`${digitalCount} CNH/RG digital na fila do moderador`);
+    if (digitalCount > 0) parts.push(`${digitalCount} CNH/RG digital já aprovado(s)`);
     if (skippedDuplicates.length > 0) parts.push(`${skippedDuplicates.length} duplicado(s)`);
     if (failedCount > 0) parts.push(`${failedCount} falha(s) no upload`);
 

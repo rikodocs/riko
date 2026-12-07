@@ -315,8 +315,8 @@ export default function DashboardPage() {
         {/* Category counters */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
           {([
-            ["cnh_digital", "text-success", "Na fila do moderador"],
-            ["rg_digital", "text-primary", "Na fila do moderador"],
+            ["cnh_digital", "text-success", "Aprovado · no estoque"],
+            ["rg_digital", "text-primary", "Aprovado · no estoque"],
             ["outro", "text-text-secondary", "CNH física, RG físico, etc"],
             ["pending_scan", "text-warning", "Não escaneados"],
           ] as [Category, string, string][]).map(([cat, color, hint]) => (

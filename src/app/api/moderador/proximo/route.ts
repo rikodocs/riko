@@ -55,17 +55,13 @@ export async function POST(request: Request) {
     // Tenta travar o próximo livre. Atualização condicional: se outro
     // moderador travou no meio do caminho, o update não pega nada e tenta o
     // seguinte.
-    // CNH/RG digital primeiro; o resto só aparece quando não há digital livre.
-    const livres = () =>
-      supabase
-        .from("documents")
-        .select("id, file_type, file_name")
-        .eq("status", "pending_review")
-        .is("review_claimed_by", null)
-        .order("created_at", { ascending: true })
-        .limit(5);
-    const { data: digitais } = await livres().in("doc_category", ["cnh_digital", "rg_digital"]);
-    const candidates = digitais && digitais.length > 0 ? digitais : (await livres()).data;
+    const { data: candidates } = await supabase
+      .from("documents")
+      .select("id, file_type, file_name")
+      .eq("status", "pending_review")
+      .is("review_claimed_by", null)
+      .order("created_at", { ascending: true })
+      .limit(5);
 
     for (const c of candidates || []) {
       const { data: claimed } = await supabase
