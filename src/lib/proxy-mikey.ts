@@ -8,7 +8,7 @@ export const KEY_ENV: Record<string, string> = {
   hustleads: "MIKEYADS_API_KEY_HUSTLEADS",
 };
 
-export async function mikey(provider: string, method: "POST" | "DELETE", query = "", body?: unknown) {
+export async function mikey(provider: string, method: "POST" | "DELETE", query = "", body?: unknown, timeoutMs = 20000) {
   const envName = KEY_ENV[provider] || KEY_ENV.riko;
   const key = process.env[envName];
   if (!key) return { status: 500, data: { ok: false, error: `Chave de proxy não configurada no servidor (${envName}).` }, semJson: false, retryAfter: null };
@@ -17,8 +17,7 @@ export async function mikey(provider: string, method: "POST" | "DELETE", query =
       method,
       headers: { "x-api-key": key, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
-      // Repondo estoque, a Mikey Ads pode levar ~50s pra responder.
-      signal: AbortSignal.timeout(55000),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
     let semJson = false;

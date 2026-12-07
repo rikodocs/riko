@@ -190,7 +190,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
       const { ok, data } = r;
       if (!ok) {
         const limite = data?.mikey === 429;
-        erro = { type: limite || data?.mikey === 503 ? "warn" : "error", text: data?.error || "Erro ao gerar o proxy." };
+        erro = { type: limite || data?.mikey === 503 ? "warn" : "error", text: data?.error || "Sem conexão com a Mikey Ads. Ela não respondeu; tente de novo em instantes." };
         const seg = Number(data?.tente_em_segundos);
         if (limite && seg > 0) {
           setResta(Math.ceil(seg));

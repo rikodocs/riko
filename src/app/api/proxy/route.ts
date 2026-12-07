@@ -75,7 +75,7 @@ export async function POST(request: Request) {
       const expira_em = dias ? new Date(Date.now() + dias * 86400000).toISOString() : null;
 
       const ref = viewerId!;
-      const resp = await mikey(provider, "POST", "", { ref, quem });
+      const resp = await mikey(provider, "POST", "", { ref, quem }, 55000);
       const { status, data } = resp;
       if (status < 200 || status >= 300 || !data?.ok || !data.proxy) {
         console.error("[proxy] Mikey gerar falhou", status, JSON.stringify(data).slice(0, 500));
