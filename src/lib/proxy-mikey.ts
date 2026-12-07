@@ -11,20 +11,44 @@ export const KEY_ENV: Record<string, string> = {
 export async function mikey(provider: string, method: "POST" | "DELETE", query = "", body?: unknown) {
   const envName = KEY_ENV[provider] || KEY_ENV.riko;
   const key = process.env[envName];
-  if (!key) return { status: 500, data: { ok: false, error: `Chave de proxy não configurada no servidor (${envName}).` } };
+  if (!key) return { status: 500, data: { ok: false, error: `Chave de proxy não configurada no servidor (${envName}).` }, semJson: false, retryAfter: null };
   try {
     const r = await fetch(`${MIKEY_URL}${query}`, {
       method,
       headers: { "x-api-key": key, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(50000),
+      // Repondo estoque, a Mikey Ads pode levar ~50s pra responder.
+      signal: AbortSignal.timeout(55000),
       cache: "no-store",
     });
-    const data = await r.json().catch(() => ({ ok: false }));
-    return { status: r.status, data };
+    let semJson = false;
+    const data = await r.json().catch(() => {
+      semJson = true;
+      return { ok: false };
+    });
+    return { status: r.status, data, semJson, retryAfter: r.headers.get("retry-after") };
   } catch {
-    return { status: 0, data: { ok: false } };
+    return { status: 0, data: { ok: false }, semJson: true, retryAfter: null };
   }
+}
+
+export const SEM_CONEXAO = "Sem conexão com a Mikey Ads. Ela não respondeu; tente de novo em instantes.";
+
+// A Mikey pode mandar a mensagem em campos diferentes.
+export function mikeyMsg(data: Record<string, unknown> | null | undefined): string | undefined {
+  const m = data?.erro ?? data?.error ?? data?.mensagem ?? data?.message;
+  return typeof m === "string" && m.trim() ? m.trim() : undefined;
+}
+
+// Traduz uma recusa da Mikey Ads ao gerar na resposta que o painel recebe.
+// `mikey` é o status original (0 = sem resposta utilizável).
+export function falhaGerar(r: { status: number; data: Record<string, unknown>; semJson: boolean; retryAfter: string | null }) {
+  if (r.status === 0 || r.semJson) return { http: 502, body: { error: SEM_CONEXAO, mikey: 0 } };
+  const error = mikeyMsg(r.data) || `Não foi possível gerar o proxy (Mikey Ads respondeu ${r.status}).`;
+  const http = [400, 401, 429, 503].includes(r.status) ? r.status : 502;
+  if (r.status !== 429) return { http, body: { error, mikey: r.status } };
+  const seg = Number(r.data?.tente_em_segundos ?? r.retryAfter);
+  return { http, body: { error, mikey: 429, tente_em_segundos: Number.isFinite(seg) && seg > 0 ? Math.ceil(seg) : null } };
 }
 
 export const PRAZOS_DIAS = [1, 3, 7, 15, 30, 60, 90];

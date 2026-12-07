@@ -2,15 +2,15 @@ import { bloqueioModerador } from "@/lib/permissoes";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
 import { getViewerRole } from "@/lib/viewer-role";
-import { KEY_ENV, mikey, expirarVencidos, PRAZOS_DIAS } from "@/lib/proxy-mikey";
+import { KEY_ENV, mikey, mikeyMsg, falhaGerar, expirarVencidos, PRAZOS_DIAS } from "@/lib/proxy-mikey";
 
 
-// Sem IP livre, a Mikey Ads leva ~40s pra responder.
+// Repondo estoque, a Mikey Ads pode levar ~50s pra responder.
 export const maxDuration = 60;
 
 type MikeyProxy = {
   id: string; host: string; porta: number; login: string; senha: string; ip: string;
-  protocolo: string; conexao: string; url: string; ref?: string; quem?: string;
+  protocolo: string; conexao: string; url: string; ref?: string; quem?: string; ativo?: boolean;
 };
 
 
@@ -34,12 +34,6 @@ function mikeyError(status: number, fallback: string) {
   if (status === 503) return "A Mikey Ads está sem IPs livres agora. Ela cria mais em até 5 minutos.";
   if (status === 429) return "A Mikey Ads pediu pra ir mais devagar (429). Aguarde alguns segundos.";
   return status ? `${fallback} (Mikey Ads respondeu ${status})` : fallback;
-}
-
-// A Mikey pode mandar a mensagem em campos diferentes.
-function mikeyMsg(data: Record<string, unknown> | null | undefined): string | undefined {
-  const m = data?.error ?? data?.erro ?? data?.mensagem ?? data?.message;
-  return typeof m === "string" && m.trim() ? m.trim() : undefined;
 }
 
 export async function POST(request: Request) {
@@ -81,14 +75,12 @@ export async function POST(request: Request) {
       const expira_em = dias ? new Date(Date.now() + dias * 86400000).toISOString() : null;
 
       const ref = viewerId!;
-      const { status, data } = await mikey(provider, "POST", "", { ref, quem });
+      const resp = await mikey(provider, "POST", "", { ref, quem });
+      const { status, data } = resp;
       if (status < 200 || status >= 300 || !data?.ok || !data.proxy) {
         console.error("[proxy] Mikey gerar falhou", status, JSON.stringify(data).slice(0, 500));
-        const transitorio = status === 0 || status === 429 || status >= 500;
-        return NextResponse.json(
-          { error: mikeyError(status, mikeyMsg(data) || "Não foi possível gerar o proxy."), retry: transitorio },
-          { status: status === 503 || status === 429 ? status : 502 }
-        );
+        const falha = falhaGerar(resp);
+        return NextResponse.json(falha.body, { status: falha.http });
       }
       const p = data.proxy as MikeyProxy;
       const row = {
@@ -102,7 +94,8 @@ export async function POST(request: Request) {
         await mikey(provider, "DELETE", `?id=${encodeURIComponent(p.id)}`);
         return NextResponse.json({ error: "Erro ao salvar o proxy. Tente de novo." }, { status: 500 });
       }
-      return NextResponse.json({ proxy: saved });
+      // ativo false = gerado, mas o servidor de proxy ainda não confirmou o login.
+      return NextResponse.json({ proxy: { ...saved, aguardando: p.ativo === false } });
     }
 
     if (action === "liberar") {

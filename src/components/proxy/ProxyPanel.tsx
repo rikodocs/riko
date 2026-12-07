@@ -18,6 +18,7 @@ interface Proxy {
   created_at: string;
   liberado_em: string | null;
   expira_em: string | null;
+  aguardando?: boolean;
 }
 
 type Status = "ativo" | "liberado" | "expirado" | "todos";
@@ -42,7 +43,12 @@ function venceTexto(iso: string, agoraMs: number) {
 }
 type Periodo = "hoje" | "7d" | "30d" | "tudo" | "custom";
 
-const MAX_LOTE = 500;
+// A Mikey Ads aceita no máximo 100 proxies a cada 10 minutos por chave.
+const MAX_LOTE = 100;
+
+function mmss(s: number) {
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 
 const PERIODOS: [Periodo, string][] = [
   ["hoje", "Hoje"],
@@ -104,6 +110,11 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
   const [lote, setLote] = useState<Proxy[]>([]);
   const [progresso, setProgresso] = useState<{ feito: number; total: number } | null>(null);
   const pararRef = useRef(false);
+  const [pendentes, setPendentes] = useState<string[]>([]);
+  const [limiteAte, setLimiteAte] = useState<number | null>(null);
+  const [resta, setResta] = useState(0);
+  const qtdOk = Math.max(1, Math.min(MAX_LOTE, Math.floor(qtd) || 1));
+  const acimaDoMax = Math.floor(qtd) > MAX_LOTE;
 
   const call = useCallback(
     async (body: Record<string, unknown>) => {
@@ -135,11 +146,26 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
   }, [call]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!limiteAte) return;
+    const id = setInterval(() => {
+      const s = Math.ceil((limiteAte - Date.now()) / 1000);
+      setResta(Math.max(0, s));
+      if (s <= 0) setLimiteAte(null);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [limiteAte]);
+
   async function gerarLote() {
-    if (gerando) return;
+    if (gerando || resta > 0) return;
+    if (acimaDoMax) {
+      setMsg({ type: "warn", text: `O máximo é ${MAX_LOTE} proxies por vez.` });
+      return;
+    }
     const total = qtdOk;
     setGerando(true);
     setMsg(null);
@@ -152,33 +178,45 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
     for (let i = 0; i < total; i++) {
       if (pararRef.current) break;
       setProgresso({ feito: i, total });
-      // Falha temporária (limite, sem IP livre, rede): espera e tenta de novo antes de parar.
       let r = await call({ action: "gerar", dias });
-      const esperas = [5000, 15000, 30000, 60000, 60000];
-      for (let t = 0; !r.ok && (r.data?.retry || r.status === 0) && t < esperas.length && !pararRef.current; t++) {
-        setMsg({ type: "warn", text: `${r.data?.error || "Falha temporária"} Tentando de novo em ${esperas[t] / 1000}s...` });
-        await new Promise((res) => setTimeout(res, esperas[t]));
+      // Sem IP livre: a API já esperou pelo estoque; tenta mais 3 vezes e desiste.
+      // Qualquer outra recusa (limite, chave, rede) para o lote sem tentar de novo.
+      for (let t = 0; !r.ok && r.data?.mikey === 503 && t < 3 && !pararRef.current; t++) {
+        setMsg({ type: "warn", text: `${r.data.error} Tentando de novo em 10s (${t + 1} de 3)...` });
+        await new Promise((res) => setTimeout(res, 10000));
+        if (pararRef.current) break;
         r = await call({ action: "gerar", dias });
       }
-      if (r.ok) setMsg(null);
-      const { ok, status: st, data } = r;
+      const { ok, data } = r;
       if (!ok) {
-        erro = { type: st === 503 || st === 429 ? "warn" : "error", text: data.error || "Erro ao gerar o proxy." };
+        const limite = data?.mikey === 429;
+        erro = { type: limite || data?.mikey === 503 ? "warn" : "error", text: data?.error || "Erro ao gerar o proxy." };
+        const seg = Number(data?.tente_em_segundos);
+        if (limite && seg > 0) {
+          setResta(Math.ceil(seg));
+          setLimiteAte(Date.now() + seg * 1000);
+        }
         break;
       }
+      setMsg(null);
       feitos.push(data.proxy);
+      if (data.proxy.aguardando) setPendentes((l) => [...l, data.proxy.id]);
       if (total > 1) setLote([...feitos]);
     }
     setProgresso(null);
     setGerando(false);
-    const resumo = `${feitos.length} de ${total} proxies gerados.`;
+    const nAguardando = feitos.filter((p) => p.aguardando).length;
+    const aviso = nAguardando ? ` ${nAguardando} aguardando ativação: pode levar alguns instantes pra funcionar.` : "";
+    const resumo = `${feitos.length} de ${total} gerados.`;
     if (total === 1 && feitos.length === 1) {
       setAtual(feitos[0]);
-      setMsg({ type: "success", text: "Proxy gerado. É só copiar." });
+      setMsg(nAguardando
+        ? { type: "warn", text: "Proxy gerado, mas ainda aguardando ativação. Pode levar alguns instantes pra funcionar." }
+        : { type: "success", text: "Proxy gerado. É só copiar." });
     } else if (erro && total === 1) setMsg(erro);
-    else if (erro) setMsg({ type: erro.type, text: `${resumo} Parou: ${erro.text}` });
-    else if (pararRef.current) setMsg({ type: "warn", text: `${resumo} Interrompido.` });
-    else setMsg({ type: "success", text: `${resumo} Copie todos ou baixe o .txt.` });
+    else if (erro) setMsg({ type: erro.type, text: `${resumo} Parou: ${erro.text}${aviso}` });
+    else if (pararRef.current) setMsg({ type: "warn", text: `${resumo} Interrompido.${aviso}` });
+    else setMsg({ type: nAguardando ? "warn" : "success", text: `${resumo} Copie todos ou baixe o .txt.${aviso}` });
     load();
   }
 
@@ -254,8 +292,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
       (!q || [p.conexao, p.ip, p.viewer_name].some((v) => v?.toLowerCase().includes(q)))
   );
 
-  const qtdOk = Math.max(1, Math.min(MAX_LOTE, Math.floor(qtd) || 1));
-  const ativosDaLista =lista.filter((p) => p.status === "ativo");
+  const ativosDaLista = lista.filter((p) => p.status === "ativo");
 
   const totalAtivos = proxies.filter((p) => p.status === "ativo" && (quem === "todos" || p.viewer_id === quem)).length;
 
@@ -325,15 +362,17 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
                 className="input-base !py-2 w-24 text-center font-mono"
               />
             </div>
-            <button type="button" onClick={gerarLote} className="btn-primary" disabled={gerando}>
+            <button type="button" onClick={gerarLote} className="btn-primary" disabled={gerando || resta > 0}>
               {gerando && progresso ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-on-primary/30 border-t-on-primary rounded-full animate-spin" />
                   Gerando {progresso.feito + 1}/{progresso.total}
                 </>
+              ) : resta > 0 ? (
+                <>Aguarde {mmss(resta)}</>
               ) : (
                 <>
-                  <FiZap /> {qtdOk === 1 ? "Gerar proxy" : `Gerar ${qtdOk} proxies`}
+                  <FiZap /> {acimaDoMax ? `Gerar ${Math.floor(qtd)} proxies` : qtdOk === 1 ? "Gerar proxy" : `Gerar ${qtdOk} proxies`}
                 </>
               )}
             </button>
@@ -342,7 +381,9 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
                 Parar
               </button>
             )}
-            <span className="text-[11px] text-text-disabled sm:ml-auto">Máx. {MAX_LOTE} por vez</span>
+            <span className={`text-[11px] sm:ml-auto ${acimaDoMax ? "text-warning font-semibold" : "text-text-disabled"}`}>
+              {acimaDoMax ? `O máximo é ${MAX_LOTE} proxies por vez` : `Máx. ${MAX_LOTE} por vez`}
+            </span>
         </div>
 
         {progresso && (
@@ -365,6 +406,12 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
             {msg.text}
           </div>
         )}
+
+        {resta > 0 && (
+          <p className="mt-2 text-xs text-warning font-medium">
+            Dá pra gerar de novo em <span className="font-mono">{mmss(resta)}</span>.
+          </p>
+        )}
       </div>
 
       {/* Lote gerado */}
@@ -386,6 +433,7 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
               <div key={p.id} className="flex items-center gap-3 px-3 py-2">
                 <span className="text-[11px] font-mono text-text-disabled w-6 text-right">{i + 1}</span>
                 <code className="flex-1 min-w-0 text-[12px] font-mono text-text-primary truncate">{p.conexao}</code>
+                {p.aguardando && <span className="badge badge-warning shrink-0">Aguardando ativação</span>}
                 <CopyBtn value={p.conexao} label="" />
               </div>
             ))}
@@ -401,8 +449,12 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
               <p className="text-[11px] uppercase tracking-wider text-text-tertiary font-semibold">Seu proxy · SOCKS5 · IPv6</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-text-tertiary">{atual.expira_em ? venceTexto(atual.expira_em, Date.now()) : "sem prazo"}</span>
-              <span className="badge badge-success">Ativo</span>
+              <span className="text-[11px] text-text-tertiary">{atual.expira_em ? venceTexto(atual.expira_em, agora) : "sem prazo"}</span>
+              {atual.aguardando ? (
+                <span className="badge badge-warning">Aguardando ativação</span>
+              ) : (
+                <span className="badge badge-success">Ativo</span>
+              )}
             </div>
           </div>
           <div className="flex flex-col sm:flex-row gap-2 items-stretch">
@@ -515,9 +567,13 @@ export default function ProxyPanel({ viewerId, isModerador }: { viewerId: string
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-[13px] font-mono font-medium text-text-primary truncate">{p.host}:{p.porta}</p>
-                    <span className={`badge ${p.status === "ativo" ? "badge-success" : p.status === "expirado" ? "badge-warning" : ""}`}>
-                      {p.status === "ativo" ? "Ativo" : p.status === "expirado" ? "Expirado" : "Liberado"}
-                    </span>
+                    {p.status === "ativo" && pendentes.includes(p.id) ? (
+                      <span className="badge badge-warning">Aguardando ativação</span>
+                    ) : (
+                      <span className={`badge ${p.status === "ativo" ? "badge-success" : p.status === "expirado" ? "badge-warning" : ""}`}>
+                        {p.status === "ativo" ? "Ativo" : p.status === "expirado" ? "Expirado" : "Liberado"}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] font-mono text-text-tertiary truncate mt-0.5">{p.ip || p.conexao}</p>
                   <p className="text-[11px] text-text-disabled mt-0.5">
