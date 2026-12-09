@@ -21,6 +21,7 @@ const ESCOLHA_KEY = "riko_admin_moderador";
 export default function AdminModeradorPage() {
   const [moderadores, setModeradores] = useState<Moderador[] | null>(null);
   const [escolhido, setEscolhido] = useState<string>("");
+  const [erro, setErro] = useState(false);
 
   useEffect(() => {
     supabase
@@ -29,7 +30,11 @@ export default function AdminModeradorPage() {
       .eq("role", "moderador")
       .eq("active", true)
       .order("created_at", { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) {
+          setErro(true);
+          return;
+        }
         const lista: Moderador[] = (data || []).map((u) => ({
           id: u.id,
           name: u.name,
@@ -46,6 +51,17 @@ export default function AdminModeradorPage() {
   function escolher(id: string) {
     setEscolhido(id);
     sessionStorage.setItem(ESCOLHA_KEY, id);
+  }
+
+  if (erro) {
+    return (
+      <div className="glass-static rounded-lg p-8 text-center max-w-md">
+        <p className="text-danger font-medium mb-3">Não consegui carregar os moderadores.</p>
+        <button onClick={() => window.location.reload()} className="btn-ghost text-xs">
+          Tentar de novo
+        </button>
+      </div>
+    );
   }
 
   if (moderadores === null) return <p className="text-text-tertiary text-sm">Carregando...</p>;
@@ -72,7 +88,8 @@ export default function AdminModeradorPage() {
         <div className="flex-1 min-w-0">
           <p className="text-[13px] font-semibold text-text-primary">Trabalhando como</p>
           <p className="text-xs text-text-tertiary mt-0.5">
-            Você vê e faz o mesmo que esse moderador. O que cadastrar aqui fica no nome dele.
+            Você vê e faz o mesmo que esse moderador, e o que fizer aqui fica no nome dele. Na aba Revisar vocês
+            dividem o mesmo documento: para revisar ao mesmo tempo que ele, escolha outra conta.
           </p>
         </div>
         <select value={escolhido} onChange={(e) => escolher(e.target.value)} className="input-base sm:w-64" aria-label="Moderador">
