@@ -114,7 +114,7 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [claiming, setClaiming] = useState(false);
-  const [clearing, setClearing] = useState(false);
+  const [clearing, setClearing] = useState<"fila" | "tudo" | null>(null);
   const [justClaimed, setJustClaimed] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -182,31 +182,40 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
     }
   }
 
-  // Zera só o que este moderador cadastrou (na fila e já pegos)
-  async function handleClear() {
+  // Zera o que este moderador cadastrou: só a fila, ou a fila e os já pegos
+  async function handleClear(scope: "fila" | "tudo") {
     const meus = sites.filter((s) => s.created_by === viewerId);
-    if (meus.length === 0) return;
     const pegos = meus.filter((s) => s.claimer).length;
     const naFila = meus.length - pegos;
+    const total = scope === "fila" ? naFila : meus.length;
+    if (total === 0) return;
     const aviso =
-      `Zerar os ${meus.length} site(s) que você cadastrou?
+      scope === "fila"
+        ? `Zerar os ${naFila} site(s) seus que ainda estão na fila?
 
 ` +
-      `${naFila} na fila e ${pegos} já pego(s). Os já pegos somem também da lista dos operadores.
+          `Os ${pegos} já pego(s) continuam como estão.
 
 ` +
-      `Isso não tem como desfazer.`;
+          `Isso não tem como desfazer.`
+        : `Zerar os ${meus.length} site(s) que você cadastrou?
+
+` +
+          `${naFila} na fila e ${pegos} já pego(s). Os já pegos somem também da lista dos operadores.
+
+` +
+          `Isso não tem como desfazer.`;
     if (!window.confirm(aviso)) return;
-    setClearing(true);
+    setClearing(scope);
     setMsg(null);
     try {
-      const body = await call({ action: "clear" });
+      const body = await call({ action: "clear", scope });
       setMsg({ type: "success", text: `${body.removed} site(s) removido(s). Pode cadastrar a lista nova.` });
       await load();
     } catch (err) {
       setMsg({ type: "error", text: err instanceof Error ? err.message : "Erro ao zerar." });
     } finally {
-      setClearing(false);
+      setClearing(null);
     }
   }
 
@@ -237,6 +246,7 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
 
   const claimedCount = sites.filter((s) => s.claimer).length;
   const meusCount = sites.filter((s) => s.created_by === viewerId).length;
+  const meusFilaCount = sites.filter((s) => s.created_by === viewerId && !s.claimer).length;
 
   return (
     <div className="w-full max-w-3xl flex flex-col gap-4 animate-fade-in">
@@ -308,14 +318,23 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
                 </button>
               ))}
             </div>
+<button
+              type="button"
+              onClick={() => handleClear("fila")}
+              disabled={clearing !== null || meusFilaCount === 0}
+              title="Remove só os sites que você cadastrou e que ninguém pegou ainda"
+              className="btn-ghost text-xs text-danger disabled:opacity-40"
+            >
+              {clearing === "fila" ? "Zerando..." : `Zerar minha fila (${meusFilaCount})`}
+            </button>
             <button
               type="button"
-              onClick={handleClear}
-              disabled={clearing || meusCount === 0}
+              onClick={() => handleClear("tudo")}
+              disabled={clearing !== null || meusCount === 0}
               title="Remove todos os sites que você cadastrou, na fila e já pegos"
               className="btn-ghost text-xs text-danger disabled:opacity-40"
             >
-              {clearing ? "Zerando..." : `Zerar meus sites (${meusCount})`}
+              {clearing === "tudo" ? "Zerando..." : `Zerar tudo meu (${meusCount})`}
             </button>
           </div>
         </>

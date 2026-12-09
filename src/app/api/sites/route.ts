@@ -10,11 +10,12 @@ export async function POST(request: Request) {
   try {
     const supabase = createServerClient();
     const body = await request.json();
-    const { viewerId, action, text, ids } = body as {
+    const { viewerId, action, text, ids, scope } = body as {
       viewerId?: string;
       action?: "list" | "add" | "delete" | "claim" | "clear";
       text?: string;
       ids?: string[];
+      scope?: "fila" | "tudo";
     };
 
     const bloqueio = await bloqueioModerador(supabase, viewerId, "sites");
@@ -136,13 +137,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    // Zera tudo que ESTE moderador cadastrou (na fila e já pegos), pra ele
-    // começar uma lista nova. Não mexe no que outro login cadastrou.
+    // Zera o que ESTE moderador cadastrou, pra ele começar uma lista nova.
+    // scope "fila": só os que ninguém pegou ainda (os já pegos ficam).
+    // scope "tudo" (padrão): na fila e já pegos.
+    // Não mexe no que outro login cadastrou.
     if (action === "clear") {
-      const { error, count } = await supabase
+      let query = supabase
         .from("sites")
         .delete({ count: "exact" })
         .eq("created_by", viewerId);
+      if (scope === "fila") query = query.is("claimed_by", null);
+      const { error, count } = await query;
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true, removed: count || 0 });
     }
