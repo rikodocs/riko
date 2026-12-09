@@ -7,6 +7,7 @@ interface SiteRow {
   id: string;
   cnpj: string;
   url: string;
+  created_by?: string | null;
   created_at?: string;
   claimed_at?: string | null;
   claimer?: { name: string } | null;
@@ -113,6 +114,7 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [justClaimed, setJustClaimed] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -180,6 +182,34 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
     }
   }
 
+  // Zera só o que este moderador cadastrou (na fila e já pegos)
+  async function handleClear() {
+    const meus = sites.filter((s) => s.created_by === viewerId);
+    if (meus.length === 0) return;
+    const pegos = meus.filter((s) => s.claimer).length;
+    const naFila = meus.length - pegos;
+    const aviso =
+      `Zerar os ${meus.length} site(s) que você cadastrou?
+
+` +
+      `${naFila} na fila e ${pegos} já pego(s). Os já pegos somem também da lista dos operadores.
+
+` +
+      `Isso não tem como desfazer.`;
+    if (!window.confirm(aviso)) return;
+    setClearing(true);
+    setMsg(null);
+    try {
+      const body = await call({ action: "clear" });
+      setMsg({ type: "success", text: `${body.removed} site(s) removido(s). Pode cadastrar a lista nova.` });
+      await load();
+    } catch (err) {
+      setMsg({ type: "error", text: err instanceof Error ? err.message : "Erro ao zerar." });
+    } finally {
+      setClearing(false);
+    }
+  }
+
   async function handleClaim() {
     setClaiming(true);
     setMsg(null);
@@ -206,6 +236,7 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
   });
 
   const claimedCount = sites.filter((s) => s.claimer).length;
+  const meusCount = sites.filter((s) => s.created_by === viewerId).length;
 
   return (
     <div className="w-full max-w-3xl flex flex-col gap-4 animate-fade-in">
@@ -277,6 +308,15 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={handleClear}
+              disabled={clearing || meusCount === 0}
+              title="Remove todos os sites que você cadastrou, na fila e já pegos"
+              className="btn-ghost text-xs text-danger disabled:opacity-40"
+            >
+              {clearing ? "Zerando..." : `Zerar meus sites (${meusCount})`}
+            </button>
           </div>
         </>
       ) : (

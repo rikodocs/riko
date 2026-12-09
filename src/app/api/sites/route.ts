@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { viewerId, action, text, ids } = body as {
       viewerId?: string;
-      action?: "list" | "add" | "delete" | "claim";
+      action?: "list" | "add" | "delete" | "claim" | "clear";
       text?: string;
       ids?: string[];
     };
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
       const { data, error } = await supabase
         .from("sites")
-        .select("id, cnpj, url, created_at, claimed_at, claimer:viewer_users!claimed_by(name)")
+        .select("id, cnpj, url, created_by, created_at, claimed_at, claimer:viewer_users!claimed_by(name)")
         .order("created_at", { ascending: false })
         .limit(5000);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -134,6 +134,17 @@ export async function POST(request: Request) {
       const { error } = await supabase.from("sites").delete().in("id", ids);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true });
+    }
+
+    // Zera tudo que ESTE moderador cadastrou (na fila e já pegos), pra ele
+    // começar uma lista nova. Não mexe no que outro login cadastrou.
+    if (action === "clear") {
+      const { error, count } = await supabase
+        .from("sites")
+        .delete({ count: "exact" })
+        .eq("created_by", viewerId);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: true, removed: count || 0 });
     }
 
     return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
