@@ -136,6 +136,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
+// Baixados: mostra só os mais recentes (limite do banco por consulta)
+const BAIXADOS_MAX = 1000;
+
 export default function OperacaoPage() {
   const router = useRouter();
   const [session, setSession] = useState<ViewerSession | null>(null);
@@ -153,20 +156,33 @@ export default function OperacaoPage() {
   const loadDocs = useCallback(async (viewerId: string) => {
     setLoading(true);
     setLoadError(null);
-    const { data, error } = await supabase
-      .from("documents")
-      .select(
-        "id, file_name, file_type, status, assigned_at, downloaded_at, person:people(id, cpf, name, birth_date, mother_name, profession, phones, emails, addresses, city, state, score, income)"
-      )
-      .eq("assigned_to", viewerId)
-      .in("status", ["available", "downloaded"])
-      .order("assigned_at", { ascending: true });
-    if (error) {
+    const campos =
+      "id, file_name, file_type, status, assigned_at, downloaded_at, person:people(id, cpf, name, birth_date, mother_name, profession, phones, emails, addresses, city, state, score, income)";
+    // Duas buscas separadas: o banco devolve no máximo 1000 linhas por consulta.
+    // Numa busca só, quem já tinha mais de 1000 baixados parava de ver os novos
+    // (o documento recém-pego ficava depois do corte).
+    const [novosRes, baixadosRes] = await Promise.all([
+      supabase
+        .from("documents")
+        .select(campos)
+        .eq("assigned_to", viewerId)
+        .eq("status", "available")
+        .order("assigned_at", { ascending: true }),
+      supabase
+        .from("documents")
+        .select(campos)
+        .eq("assigned_to", viewerId)
+        .eq("status", "downloaded")
+        .order("downloaded_at", { ascending: false, nullsFirst: false })
+        .limit(BAIXADOS_MAX),
+    ]);
+    if (novosRes.error || baixadosRes.error) {
       setLoadError("Não foi possível carregar seus documentos. Tente novamente.");
       setDocs([]);
     } else {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setDocs(((data as any[]) || []).map((d) => ({ ...d, person: Array.isArray(d.person) ? d.person[0] ?? null : d.person })));
+      const linhas = [...((novosRes.data as any[]) || []), ...((baixadosRes.data as any[]) || [])];
+      setDocs(linhas.map((d) => ({ ...d, person: Array.isArray(d.person) ? d.person[0] ?? null : d.person })));
     }
     setLoading(false);
   }, []);
