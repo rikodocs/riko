@@ -6,6 +6,7 @@ export interface ParsedSite {
 export interface ParsedSites {
   sites: ParsedSite[];
   invalid: string[]; // linhas que não deu pra entender
+  repeated: string[]; // CNPJs repetidos dentro do próprio texto (só o 1º entra)
 }
 
 export function formatCnpj(cnpj: string): string {
@@ -32,13 +33,19 @@ function normalizeUrl(raw: string): string | null {
 export function parseSites(text: string): ParsedSites {
   const sites: ParsedSite[] = [];
   const invalid: string[] = [];
-  const seen = new Set<string>();
+  const repeated: string[] = [];
+  const seenUrls = new Set<string>();
+  const seenCnpjs = new Set<string>();
   let pendingCnpj: string | null = null;
 
   function push(cnpj: string, url: string) {
     const key = url.toLowerCase();
-    if (seen.has(key)) return;
-    seen.add(key);
+    if (seenCnpjs.has(cnpj) || seenUrls.has(key)) {
+      repeated.push(cnpj);
+      return;
+    }
+    seenCnpjs.add(cnpj);
+    seenUrls.add(key);
     sites.push({ cnpj, url });
   }
 
@@ -83,5 +90,5 @@ export function parseSites(text: string): ParsedSites {
   }
 
   if (pendingCnpj) invalid.push(pendingCnpj);
-  return { sites, invalid };
+  return { sites, invalid, repeated };
 }

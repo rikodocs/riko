@@ -160,9 +160,11 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
     try {
       const body = await call({ action: "add", text });
       const parts = [`${body.added} site(s) adicionado(s) na fila`];
-      if (body.duplicates) parts.push(`${body.duplicates} já existiam`);
+      if (body.used?.length) parts.push(`${body.used.length} barrado(s): CNPJ já usado`);
+      if (body.queued?.length) parts.push(`${body.queued.length} barrado(s): já na fila`);
+      if (body.repeated?.length) parts.push(`${body.repeated.length} repetido(s) na própria lista`);
       if (body.invalid?.length) parts.push(`${body.invalid.length} linha(s) ignorada(s)`);
-      setMsg({ type: "success", text: parts.join(" · ") });
+      setMsg({ type: body.added > 0 ? "success" : "error", text: parts.join(" · ") });
       setText("");
       load();
     } catch (err) {
@@ -201,7 +203,7 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
         : `Zerar os ${meus.length} site(s) que você cadastrou?
 
 ` +
-          `${naFila} na fila e ${pegos} já pego(s). Os já pegos somem também da lista dos operadores.
+          `${naFila} na fila e ${pegos} já pego(s). Os já pegos somem também da lista dos operadores, mas o CNPJ deles continua bloqueado pra não repetir.
 
 ` +
           `Isso não tem como desfazer.`;
@@ -276,6 +278,9 @@ export default function SitesPanel({ viewerId, canEdit }: SitesPanelProps) {
               {preview && (
                 <span className="text-[11px] text-text-tertiary">
                   {preview.sites.length} par(es) reconhecido(s)
+                  {preview.repeated.length > 0 && (
+                    <span className="text-warning"> · {preview.repeated.length} repetido(s) na lista</span>
+                  )}
                   {preview.invalid.length > 0 && (
                     <span className="text-warning"> · {preview.invalid.length} linha(s) não entendida(s)</span>
                   )}
