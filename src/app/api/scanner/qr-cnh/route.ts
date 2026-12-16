@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
 import { classifyDoc } from "@/lib/doc-classify";
+import { extractCpfFromQr, isValidCpf } from "@/lib/extract-cpf";
 
 // A leitura do PDF (texto + QR) roda no navegador; esta rota só lista a fila e grava o resultado.
 //   stats   — contagens por categoria
@@ -77,13 +78,23 @@ export async function POST(request: Request) {
       const text = (body.text as string | undefined) || "";
       const category = classifyDoc(qr, text);
       const digital = category !== "outro";
+
+      // Extrai CPF do QR Code se disponível
+      const extractedCpf = extractCpfFromQr(qr, text);
+      const cpfValid = extractedCpf && isValidCpf(extractedCpf) ? extractedCpf : null;
+
       const { error } = await supabase
         .from("documents")
-        .update({ doc_category: category, qr_data: qr, ...(digital ? { status: "available" } : {}) })
+        .update({
+          doc_category: category,
+          qr_data: qr,
+          cpf_extracted: cpfValid,
+          ...(digital ? { status: "available" } : {}),
+        })
         .eq("id", docId)
         .eq("status", "pending_review");
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ id: docId, category });
+      return NextResponse.json({ id: docId, category, cpf: cpfValid });
     }
 
     return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
