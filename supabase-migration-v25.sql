@@ -27,6 +27,23 @@ WHERE claimed_by IS NOT NULL
 ORDER BY cnpj, claimed_at
 ON CONFLICT (cnpj) DO NOTHING;
 
+-- Historico: CNPJs das contas que os operadores ja subiram (cobre o que foi
+-- usado e depois zerado da lista de sites)
+DO $$
+BEGIN
+  IF to_regclass('public.contas') IS NOT NULL THEN
+    INSERT INTO cnpjs_usados (cnpj, usado_por, usado_em)
+    SELECT DISTINCT ON (c.d) c.d, c.operador_id, COALESCE(c.created_at, NOW())
+    FROM (
+      SELECT regexp_replace(cnpj, '\D', '', 'g') AS d, operador_id, created_at
+      FROM contas WHERE cnpj IS NOT NULL
+    ) c
+    WHERE length(c.d) = 14
+    ORDER BY c.d, c.created_at
+    ON CONFLICT (cnpj) DO NOTHING;
+  END IF;
+END $$;
+
 -- Copia dos repetidos que vao sair da fila
 CREATE TABLE IF NOT EXISTS sites_repetidos (
   id UUID PRIMARY KEY,
@@ -74,6 +91,9 @@ CREATE TRIGGER trg_cnpj_usado
   EXECUTE FUNCTION registrar_cnpj_usado();
 
 COMMIT;
+
+-- Faz a API enxergar a tabela nova na hora
+NOTIFY pgrst, 'reload schema';
 
 -- Conferencia
 SELECT

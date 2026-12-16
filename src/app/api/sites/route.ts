@@ -125,6 +125,7 @@ export async function POST(request: Request) {
       // mesmo instante, tenta o próximo — nunca dois ficam com o mesmo site.
       const LOTE = 100;
       let pulados = 0;
+      const recusados = new Set<string>(); // o banco recusou: CNPJ já usado
       for (let attempt = 0; attempt < 20; attempt++) {
         const { data: fila, error: filaErro } = await supabase
           .from("sites")
@@ -146,7 +147,7 @@ export async function POST(request: Request) {
           );
         }
         const usados = await cnpjsUsados(supabase, fila.map((s) => s.cnpj));
-        const proximo = fila.find((s) => !usados.has(s.cnpj));
+        const proximo = fila.find((s) => !usados.has(s.cnpj) && !recusados.has(s.id));
         if (!proximo) {
           pulados += fila.length;
           continue;
@@ -157,10 +158,12 @@ export async function POST(request: Request) {
           .eq("id", proximo.id)
           .is("claimed_by", null)
           .select("id, cnpj, url, claimed_at");
-        // 23505: outro operador usou este CNPJ no mesmo instante; tenta de novo
-        if (error && error.code !== "23505") {
-          return NextResponse.json({ error: error.message }, { status: 500 });
+        // 23505: o banco diz que este CNPJ já foi usado; pula ele e segue a fila
+        if (error?.code === "23505") {
+          recusados.add(proximo.id);
+          continue;
         }
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
         if (claimed && claimed.length > 0) {
           return NextResponse.json({ ok: true, site: claimed[0], available: await countAvailable() });
         }
