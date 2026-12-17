@@ -139,7 +139,7 @@ function SugestaoCard({
   marcando: boolean;
 }) {
   return (
-    <div className={`glass-static overflow-hidden animate-fade-in border-l-2 ${s.lido ? "border-l-surface-border" : "border-l-primary"}`}>
+    <div className={`glass-static overflow-hidden animate-fade-in`}>
       {/* Header */}
       <div
         className="flex items-start gap-3 p-4 cursor-pointer hover:bg-glass-hover transition-colors"

@@ -4,6 +4,7 @@ import { createServerClient } from "@/lib/supabase";
 import { hashPassword } from "@/lib/password";
 import { gerarCodigo6Digitos } from "@/lib/codigo-acesso";
 import { PERMISSOES } from "@/lib/permissoes";
+import { exigirAdmin } from "@/lib/admin-auth";
 
 // Conta própria do admin dentro de viewer_users: um moderador com todas as
 // áreas liberadas, usado só pela aba "Moderador" do painel do admin. Assim o
@@ -12,7 +13,9 @@ import { PERMISSOES } from "@/lib/permissoes";
 const ADMIN_EMAIL = "admin@riko.interno";
 const ADMIN_NAME = "Admin";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const negado = exigirAdmin(request);
+  if (negado) return negado;
   try {
     const supabase = createServerClient();
     const tudoLiberado = Object.fromEntries(PERMISSOES.map((p) => [`acesso_${p.chave}`, true]));

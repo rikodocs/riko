@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
+import { exigirAdmin } from "@/lib/admin-auth";
 
 export async function GET(
   request: NextRequest,
@@ -8,6 +9,11 @@ export async function GET(
   try {
     const { id } = await params;
     const viewerId = request.nextUrl.searchParams.get("viewerId");
+    const isAdmin = request.nextUrl.searchParams.get("admin") === "true";
+    if (isAdmin) {
+      const negado = exigirAdmin(request);
+      if (negado) return negado;
+    }
 
     if (!viewerId) {
       return NextResponse.json({ error: "viewerId obrigatório." }, { status: 400 });
@@ -25,7 +31,6 @@ export async function GET(
       return NextResponse.json({ error: "Documento não encontrado." }, { status: 404 });
     }
     // Admin vê tudo; operador vê o que foi atribuído; moderador vê o que está revisando
-    const isAdmin = request.nextUrl.searchParams.get("admin") === "true";
     if (!isAdmin && doc.assigned_to !== viewerId && doc.review_claimed_by !== viewerId) {
       return NextResponse.json({ error: "Sem acesso a este documento." }, { status: 403 });
     }

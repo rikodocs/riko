@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
+import { exigirAdmin } from "@/lib/admin-auth";
 
 // Rota admin: lista sugestões e marca como lida.
 // Sem auth própria — protegida pelo middleware do /admin.
 export async function POST(request: Request) {
+  const negado = exigirAdmin(request);
+  if (negado) return negado;
   try {
     const supabase = createServerClient();
     const body = await request.json();

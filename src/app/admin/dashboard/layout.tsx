@@ -4,13 +4,22 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 
-const navItemsBase = [
+const navItems = [
   {
     label: "Dashboard",
     href: "/admin/dashboard",
     icon: (
       <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+      </svg>
+    ),
+  },
+  {
+    label: "Documentos",
+    href: "/admin/dashboard/documentos",
+    icon: (
+      <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
       </svg>
     ),
   },
@@ -108,12 +117,13 @@ export default function DashboardLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [naoLidas, setNaoLidas] = useState(0);
 
+  const [liberado, setLiberado] = useState(false);
+
   useEffect(() => {
-    const auth = sessionStorage.getItem("riko_auth");
-    if (auth !== "true") {
-      router.push("/admin");
-    }
-  }, [router]);
+    fetch("/api/auth/admin")
+      .then((r) => (r.ok ? setLiberado(true) : router.replace("/admin")))
+      .catch(() => router.replace("/admin"));
+  }, [router, pathname]);
 
   // Busca badge de sugestões não lidas
   useEffect(() => {
@@ -128,14 +138,15 @@ export default function DashboardLayout({
         setNaoLidas(b.nao_lidas || 0);
       } catch { /* silencioso */ }
     }
+    if (!liberado) return;
     fetchNaoLidas();
     // Atualiza a cada 60 segundos
     const t = setInterval(fetchNaoLidas, 60000);
     return () => clearInterval(t);
-  }, []);
+  }, [liberado]);
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("riko_auth");
+  const handleLogout = async () => {
+    await fetch("/api/auth/admin", { method: "DELETE" });
     router.push("/admin");
   };
 
@@ -143,10 +154,10 @@ export default function DashboardLayout({
     pathname === href ||
     (href !== "/admin/dashboard" && pathname?.startsWith(href));
 
-  const navItems = navItemsBase;
-
   const currentPageLabel =
     navItems.find((item) => isActive(item.href))?.label || "Dashboard";
+
+  if (!liberado) return <div className="min-h-screen bg-background" />;
 
   return (
     <div className="min-h-screen bg-background flex">

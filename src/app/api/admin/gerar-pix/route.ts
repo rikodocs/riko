@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { createServerClient } from "@/lib/supabase";
+import { exigirAdmin } from "@/lib/admin-auth";
 
 const ATIVOPAY_URL = "https://api-gateway.ativopay.com/api/user/transactions";
 
@@ -22,6 +23,8 @@ function findPixCode(value: unknown, depth = 0): string | null {
 // Gera um PIX copia e cola via Ativopay usando o token/CPF/telefone fixos
 // salvos em settings. So o valor e a descricao mudam a cada chamada.
 export async function POST(request: Request) {
+  const negado = exigirAdmin(request);
+  if (negado) return negado;
   try {
     const body = await request.json();
     const { valor, descricao } = body as { valor?: number; descricao?: string };

@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
 import { buscarDadosBrutos } from "@/lib/consulta";
+import { exigirAdmin } from "@/lib/admin-auth";
 
 // Re-consulta o CPF de uma pessoa já cadastrada e atualiza os dados dela
 // (usado quando o cadastro ficou com nome/dados em branco, ex: API fora do
 // ar na hora da consulta original).
 export async function POST(request: Request) {
+  const negado = exigirAdmin(request);
+  if (negado) return negado;
   try {
     const supabase = createServerClient();
     const body = await request.json();

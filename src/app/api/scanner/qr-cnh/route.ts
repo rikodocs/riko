@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
 import { classifyDoc } from "@/lib/doc-classify";
 import { extractCpfFromQr, isValidCpf } from "@/lib/extract-cpf";
+import { exigirAdmin } from "@/lib/admin-auth";
 
 // A leitura do PDF (texto + QR) roda no navegador; esta rota só lista a fila e grava o resultado.
 //   stats   — contagens por categoria
@@ -11,6 +12,8 @@ import { extractCpfFromQr, isValidCpf } from "@/lib/extract-cpf";
 //   save    — grava categoria; CNH/RG digital já vão aprovados pro estoque
 
 export async function POST(request: Request) {
+  const negado = exigirAdmin(request);
+  if (negado) return negado;
   try {
     const supabase = createServerClient();
     const body = await request.json();

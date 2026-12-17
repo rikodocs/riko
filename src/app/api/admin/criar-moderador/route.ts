@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
 import { hashPassword } from "@/lib/password";
 import { gerarCodigo6Digitos } from "@/lib/codigo-acesso";
+import { exigirAdmin } from "@/lib/admin-auth";
 
 // Admin cria (ou redefine a senha de) um moderador com e-mail e senha.
 export async function POST(request: Request) {
+  const negado = exigirAdmin(request);
+  if (negado) return negado;
   try {
     const { name, email, password } = (await request.json()) as {
       name?: string;
