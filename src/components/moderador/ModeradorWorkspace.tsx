@@ -4,12 +4,13 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import DocumentCard from "@/components/DocumentCard";
 import AppShell, { type ShellTab } from "@/components/AppShell";
-import { FiCheckSquare, FiSend, FiGlobe, FiTool, FiUsers, FiInbox, FiPlus, FiTrash2, FiTag, FiShield } from "react-icons/fi";
+import { FiCheckSquare, FiSend, FiGlobe, FiTool, FiUsers, FiInbox, FiPlus, FiTrash2, FiTag, FiShield, FiMessageSquare } from "react-icons/fi";
 import ProxyPanel from "@/components/proxy/ProxyPanel";
 import EmptyState from "@/components/EmptyState";
 import SitesPanel from "@/components/SitesPanel";
 import FerramentasPanel from "@/components/ia/FerramentasPanel";
 import EquipePanel from "@/components/equipe/EquipePanel";
+import SugestaoPanel from "@/components/moderador/SugestaoPanel";
 
 interface QueueDoc {
   id: string;
@@ -25,7 +26,7 @@ interface OperatorRow {
   downloaded: number;
 }
 
-type Tab = "revisar" | "distribuir" | "sites" | "ferramentas" | "equipe" | "proxies";
+type Tab = "revisar" | "distribuir" | "sites" | "ferramentas" | "equipe" | "proxies" | "sugestao";
 
 interface WorkspaceProps {
   /** Moderador dono da área (no admin: o moderador escolhido). */
@@ -137,6 +138,7 @@ export default function ModeradorWorkspace({ viewer, embutido = false, onLogout 
           ferramentas: pode("ferramentas"),
           equipe: pode("equipe"),
           proxies: pode("proxies"),
+          sugestao: true,
         };
         setAcessos(a);
         if (a.revisar) loadNext(s.id);
@@ -272,6 +274,7 @@ export default function ModeradorWorkspace({ viewer, embutido = false, onLogout 
     { value: "ferramentas", label: "Ferramentas", icon: <FiTool />, subtitle: "Gerador de site e respostas OPC" },
     { value: "proxies", label: "Proxies", icon: <FiShield />, subtitle: "Gere proxies IPv6, com ou sem prazo, e acompanhe o histórico" },
     { value: "equipe", label: "Equipe", icon: <FiUsers />, subtitle: "Operadores, contas recebidas e financeiro" },
+    { value: "sugestao", label: "Sugestão", icon: <FiMessageSquare />, subtitle: "Envie uma ideia de melhoria para o admin" },
   ];
   const tabs = todasAbas.filter((t) => acessos[t.value]);
 
@@ -294,6 +297,8 @@ export default function ModeradorWorkspace({ viewer, embutido = false, onLogout 
             <p className="text-text-primary font-medium mb-1">Nenhuma área liberada</p>
             <p className="text-text-tertiary text-sm">Fale com o administrador para liberar seu acesso.</p>
           </div>
+        ) : tab === "sugestao" ? (
+          <SugestaoPanel viewerId={session.id} />
         ) : tab === "proxies" ? (
           <ProxyPanel viewerId={session.id} isModerador />
         ) : tab === "equipe" ? (

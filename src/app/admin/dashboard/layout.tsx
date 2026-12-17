@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 
-const navItems = [
+const navItemsBase = [
   {
     label: "Dashboard",
     href: "/admin/dashboard",
@@ -78,6 +78,15 @@ const navItems = [
     ),
   },
   {
+    label: "Sugestões",
+    href: "/admin/dashboard/sugestoes",
+    icon: (
+      <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+      </svg>
+    ),
+  },
+  {
     label: "Configurações",
     href: "/admin/dashboard/configuracoes",
     icon: (
@@ -97,6 +106,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [naoLidas, setNaoLidas] = useState(0);
 
   useEffect(() => {
     const auth = sessionStorage.getItem("riko_auth");
@@ -104,6 +114,25 @@ export default function DashboardLayout({
       router.push("/admin");
     }
   }, [router]);
+
+  // Busca badge de sugestões não lidas
+  useEffect(() => {
+    async function fetchNaoLidas() {
+      try {
+        const r = await fetch("/api/admin/sugestoes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "count" }),
+        });
+        const b = await r.json();
+        setNaoLidas(b.nao_lidas || 0);
+      } catch { /* silencioso */ }
+    }
+    fetchNaoLidas();
+    // Atualiza a cada 60 segundos
+    const t = setInterval(fetchNaoLidas, 60000);
+    return () => clearInterval(t);
+  }, []);
 
   const handleLogout = () => {
     sessionStorage.removeItem("riko_auth");
@@ -113,6 +142,8 @@ export default function DashboardLayout({
   const isActive = (href: string) =>
     pathname === href ||
     (href !== "/admin/dashboard" && pathname?.startsWith(href));
+
+  const navItems = navItemsBase;
 
   const currentPageLabel =
     navItems.find((item) => isActive(item.href))?.label || "Dashboard";
@@ -154,6 +185,7 @@ export default function DashboardLayout({
         <nav className="flex-1 py-4 px-3 space-y-1">
           {navItems.map((item) => {
             const active = isActive(item.href);
+            const badge = item.href === "/admin/dashboard/sugestoes" && naoLidas > 0 ? naoLidas : 0;
             return (
               <Link
                 key={item.href}
@@ -168,7 +200,12 @@ export default function DashboardLayout({
                 <span className={active ? "text-primary" : "text-text-tertiary group-hover:text-text-secondary"}>
                   {item.icon}
                 </span>
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {badge > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-primary text-on-primary text-[10px] font-bold flex items-center justify-center">
+                    {badge > 99 ? "99+" : badge}
+                  </span>
+                )}
               </Link>
             );
           })}
